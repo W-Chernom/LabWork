@@ -1,24 +1,18 @@
 import 'package:flutter/material.dart';
+import 'models/book.dart';
+import 'repositories/book_repository.dart';
+import 'repositories/http_book_repository.dart';
+import 'screens/book_detail_screen.dart';
 
 void main() {
-  runApp(MyApp());
-}
-
-// Вспомогательный класс для хранения данных о книге
-class Book {
-  final String title;
-  final String author;
-  final String imageUrl;
-
-  Book({
-    required this.title,
-    required this.author,
-    required this.imageUrl,
-  });
+  final IBookRepository bookRepository = HttpBookRepository();
+  runApp(MyApp(bookRepository: bookRepository));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  final IBookRepository bookRepository;
+
+  const MyApp({super.key, required this.bookRepository});
 
   @override
   Widget build(BuildContext context) {
@@ -27,43 +21,105 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),
-      home: const MyHomePage(title: 'Давыдов Максим Денисович ПИбд-32'),
+      home: MyHomePage(
+        title: 'Давыдов Максим Денисович ПИбд-32',
+        bookRepository: bookRepository,
+      ),
     );
   }
 }
 
 class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
+  const MyHomePage({
+    super.key,
+    required this.title,
+    required this.bookRepository,
+  });
+
   final String title;
+  final IBookRepository bookRepository;
 
   @override
   State<MyHomePage> createState() => _MyHomePageState();
 }
 
 class _MyHomePageState extends State<MyHomePage> {
-  // Создаем список наших книг (Тема: Онлайн-библиотека)
-  final List<Book> _books = [
-    Book(
-      title: 'Грокаем алгоритмы',
-      author: 'Адитья Бхаргава',
-      imageUrl: 'https://ir.ozone.ru/s3/multimedia-2/6408065942.jpg',
-    ),
-    Book(
-      title: 'Властелин Колец',
-      author: 'Дж. Р. Р. Толкин',
-      imageUrl: 'https://i.playground.ru/e/lE5y1NhFhXC4SbSHDCWssg.png',
-    ),
-    Book(
-      title: 'Убийство в Восточном экспрессе',
-      author: 'Агата Кристи',
-      imageUrl: 'https://imo10.labirint.ru/books/612211/cover.jpg/484-0',
-    ),
-    Book(
-      title: 'Краткая история времени',
-      author: 'Стивен Хокинг',
-      imageUrl: 'https://imo10.labirint.ru/books/597534/cover.jpg/484-0',
-    ),
-  ];
+  final TextEditingController _searchController = TextEditingController();
+  final Set<int> _likedBookIds = {};
+
+  List<Book> _books = [];
+  bool _isLoading = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBooks();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadBooks({String? search}) async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final fetchedBooks = await widget.bookRepository.getBooks(search: search);
+      for (final book in fetchedBooks) {
+        book.isLiked = _likedBookIds.contains(book.id);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _books = fetchedBooks;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Не удалось загрузить книги с сервера.\n($e)';
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _onSearchSubmitted() {
+    _loadBooks(search: _searchController.text);
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    _loadBooks();
+  }
+
+  void _toggleLike(Book book) {
+    setState(() {
+      book.isLiked = !book.isLiked;
+      if (book.isLiked) {
+        _likedBookIds.add(book.id);
+      } else {
+        _likedBookIds.remove(book.id);
+      }
+    });
+
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          book.isLiked
+              ? 'Книга «${book.title}» добавлена в избранное'
+              : 'Книга «${book.title}» удалена из избранного',
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -72,69 +128,208 @@ class _MyHomePageState extends State<MyHomePage> {
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         title: Text(widget.title),
       ),
-      // ListView.builder - виджет для создания прокручиваемых списков.
-      // Он ленивый: строит только те карточки, которые видны на экране.
-      body: ListView.builder(
-        padding: const EdgeInsets.all(8.0), // Отступы по краям списка
-        itemCount: _books.length, // Количество элементов в списке
-        itemBuilder: (BuildContext context, int index) {
-          final book = _books[index]; // Берем конкретную книгу
-          // Card - виджет карточки (с тенями и скругленными углами)
-          return Card(
-            elevation: 4.0, // Тень под карточкой
-            margin: const EdgeInsets.symmetric(vertical: 8.0),
-            // Row выстраивает элементы в строку: слева картинка, справа текст
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Картинка
-                ClipRRect(
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(12),
-                    bottomLeft: Radius.circular(12),
-                  ),
-                  child: Image.network(
-                    book.imageUrl,
-                    width: 100,
-                    height: 150,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox(
-                      width: 100,
-                      height: 150,
-                      child: Placeholder(),
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _onSearchSubmitted(),
+                    decoration: InputDecoration(
+                      hintText: 'Поиск по названию или автору...',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: _clearSearch,
+                      )
+                          : null,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
                     ),
+                    onChanged: (_) => setState(() {}),
                   ),
                 ),
+                const SizedBox(width: 8),
+                ElevatedButton(
+                  onPressed: _onSearchSubmitted,
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text('Найти'),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _buildBody(),
+          ),
+        ],
+      ),
+    );
+  }
 
-                Flexible(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 16.0),
-                    // Column выстраивает текст в колонку
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off, size: 64, color: Colors.redAccent),
+              const SizedBox(height: 12),
+              Text(
+                _errorMessage!,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: _onSearchSubmitted,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Повторить'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_books.isEmpty) {
+      return const Center(
+        child: Text(
+          'Книги по вашему запросу не найдены',
+          style: TextStyle(fontSize: 16, color: Colors.grey),
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => _loadBooks(search: _searchController.text),
+      child: ListView.builder(
+        padding: const EdgeInsets.all(8.0),
+        itemCount: _books.length,
+        itemBuilder: (BuildContext context, int index) {
+          final book = _books[index];
+
+          return Card(
+            elevation: 4.0,
+            margin: const EdgeInsets.symmetric(vertical: 8.0),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => BookDetailScreen(book: book),
+                  ),
+                );
+              },
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 100,
+                    height: 150,
+                    child: Stack(
                       children: [
-                        // Текст: Название книги
-                        Text(
-                          book.title,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
+                        Positioned.fill(
+                          child: Image.network(
+                            book.imageUrl,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) {
+                              return Container(
+                                color: Colors.grey[300],
+                                child: const Icon(
+                                  Icons.image_not_supported,
+                                  color: Colors.grey,
+                                  size: 40,
+                                ),
+                              );
+                            },
                           ),
                         ),
-                        const SizedBox(height: 5.0), // Отступ между строками
-                        // Текст: Автор
-                        Text(
-                          book.author,
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: Colors.grey[700], // Делаем цвет автора чуть тусклее
+                        Align(
+                          alignment: Alignment.bottomLeft,
+                          child: Container(
+                            decoration: const BoxDecoration(
+                              color: Colors.amber,
+                              borderRadius: BorderRadius.only(
+                                topRight: Radius.circular(12),
+                              ),
+                            ),
+                            padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
+                            child: Text(
+                              'Хит 🔥',
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: Colors.black,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-              ],
+                  Flexible(
+                    fit: FlexFit.tight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 16.0, top: 16.0, bottom: 16.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            book.title,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 8.0),
+                          Text(
+                            book.author,
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: Colors.grey[700],
+                            ),
+                          ),
+                          const SizedBox(height: 4.0),
+                          Text(
+                            book.genre,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Colors.grey[500],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(8.0),
+                    child: IconButton(
+                      icon: Icon(
+                        book.isLiked ? Icons.favorite : Icons.favorite_border,
+                        color: book.isLiked ? Colors.red : Colors.grey,
+                      ),
+                      onPressed: () => _toggleLike(book),
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },
