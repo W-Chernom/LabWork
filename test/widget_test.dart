@@ -12,11 +12,13 @@ class FakeBookRepository implements IBookRepository {
 }
 
 void main() {
-  testWidgets('Отображение заголовка и поля поиска', (WidgetTester tester) async {
-    await tester.pumpWidget(MyApp(bookRepository: FakeBookRepository()));
-    await tester.pumpAndSettle();
+  testWidgets('Отображение заголовка, поиска и кнопки обновления',
+          (WidgetTester tester) async {
+        await tester.pumpWidget(MyApp(bookRepository: FakeBookRepository()));
+        await tester.pumpAndSettle();
 
-    expect(find.text('Давыдов Максим Денисович ПИбд-32'), findsOneWidget);
-    expect(find.byType(TextField), findsOneWidget);
-  });
+        expect(find.text('Давыдов Максим Денисович ПИбд-32'), findsOneWidget);
+        expect(find.byType(TextField), findsOneWidget);
+        expect(find.byIcon(Icons.refresh), findsOneWidget);
+      });
 }

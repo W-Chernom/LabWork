@@ -1,4 +1,6 @@
-class Book {
+import 'package:equatable/equatable.dart';
+
+class Book extends Equatable {
   final int id;
   final String title;
   final String author;
@@ -6,9 +8,9 @@ class Book {
   final int? year;
   final String imageUrl;
   final String description;
-  bool isLiked;
+  final bool isLiked;
 
-  Book({
+  const Book({
     required this.id,
     required this.title,
     required this.author,
@@ -18,4 +20,31 @@ class Book {
     required this.description,
     this.isLiked = false,
   });
+
+  Book copyWith({
+    bool? isLiked,
+  }) {
+    return Book(
+      id: id,
+      title: title,
+      author: author,
+      genre: genre,
+      year: year,
+      imageUrl: imageUrl,
+      description: description,
+      isLiked: isLiked ?? this.isLiked,
+    );
+  }
+
+  @override
+  List<Object?> get props => [
+    id,
+    title,
+    author,
+    genre,
+    year,
+    imageUrl,
+    description,
+    isLiked,
+  ];
 }
