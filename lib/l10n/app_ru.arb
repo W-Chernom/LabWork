@@ -1,0 +1,19 @@
+{
+  "@@locale": "ru",
+  "appTitle": "Онлайн Библиотека",
+  "studentTitle": "Давыдов Максим Денисович ПИбд-32",
+  "refreshTooltip": "Обновить страницу",
+  "languageTooltip": "Сменить язык",
+  "searchHint": "Поиск по названию или автору...",
+  "hitBadge": "Хит 🔥",
+  "emptyBooks": "Книги по вашему запросу не найдены",
+  "retryButton": "Повторить",
+  "errorPrefix": "Не удалось загрузить книги с сервера",
+  "offlineCacheNotice": "Сервер недоступен. Показаны книги из локальной БД SQLite.",
+  "likedMessage": "Книга «{title}» добавлена в избранное",
+  "unlikedMessage": "Книга «{title}» удалена из избранного",
+  "authorLabel": "Автор: {author}",
+  "genreYearLabel": "Жанр: {genre}",
+  "yearSuffix": "{year} г.",
+  "aboutBook": "О книге:"
+}

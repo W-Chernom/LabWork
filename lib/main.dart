@@ -4,43 +4,82 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'bloc/book_bloc.dart';
 import 'bloc/book_event.dart';
 import 'bloc/book_state.dart';
+import 'bloc/locale_cubit.dart';
+import 'l10n/app_localizations.dart';
 import 'models/book.dart';
 import 'repositories/book_repository.dart';
 import 'repositories/http_book_repository.dart';
+import 'repositories/local_book_repository.dart';
+import 'repositories/sqlite_book_repository.dart';
 import 'screens/book_detail_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
   final IBookRepository bookRepository = HttpBookRepository();
-  runApp(MyApp(bookRepository: bookRepository));
+  final ILocalBookRepository localRepository = SqliteBookRepository();
+  final savedCode = await localRepository.getSavedLocale();
+  final initialLocale = Locale(savedCode == 'en' ? 'en' : 'ru');
+
+  runApp(
+    MyApp(
+      bookRepository: bookRepository,
+      localRepository: localRepository,
+      initialLocale: initialLocale,
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
   final IBookRepository bookRepository;
+  final ILocalBookRepository localRepository;
+  final Locale initialLocale;
 
-  const MyApp({super.key, required this.bookRepository});
+  const MyApp({
+    super.key,
+    required this.bookRepository,
+    required this.localRepository,
+    this.initialLocale = const Locale('ru'),
+  });
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Онлайн Библиотека',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: BlocProvider(
-        create: (_) => BookBloc(bookRepository: bookRepository)
-          ..add(const BooksStarted()),
-        child: const MyHomePage(
-          title: 'Давыдов Максим Денисович ПИбд-32',
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (_) => LocaleCubit(
+            localRepository: localRepository,
+            initialLocale: initialLocale,
+          ),
         ),
+        BlocProvider(
+          create: (_) => BookBloc(
+            bookRepository: bookRepository,
+            localRepository: localRepository,
+          )..add(const BooksStarted()),
+        ),
+      ],
+      child: BlocBuilder<LocaleCubit, Locale>(
+        builder: (context, locale) {
+          return MaterialApp(
+            locale: locale,
+            onGenerateTitle: (context) =>
+            AppLocalizations.of(context)!.appTitle,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            theme: ThemeData(
+              colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+            ),
+            home: const MyHomePage(),
+          );
+        },
       ),
     );
   }
 }
 
 class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  final String title;
+  const MyHomePage({super.key});
 
   @override
   State<MyHomePage> createState() => _MyHomePageState();
@@ -63,13 +102,26 @@ class _MyHomePageState extends State<MyHomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final currentLang = Localizations.localeOf(context).languageCode.toUpperCase();
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text(widget.title),
+        title: Text(l10n.studentTitle),
         actions: [
+          TextButton(
+            onPressed: () => context.read<LocaleCubit>().toggleLocale(),
+            child: Tooltip(
+              message: l10n.languageTooltip,
+              child: Text(
+                currentLang,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
           IconButton(
-            tooltip: 'Обновить страницу',
+            tooltip: l10n.refreshTooltip,
             icon: const Icon(Icons.refresh),
             onPressed: () {
               context.read<BookBloc>().add(const BooksRefreshed());
@@ -91,7 +143,7 @@ class _MyHomePageState extends State<MyHomePage> {
                     context.read<BookBloc>().add(BookSearchChanged(value));
                   },
                   decoration: InputDecoration(
-                    hintText: 'Поиск по названию или автору...',
+                    hintText: l10n.searchHint,
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: textValue.text.isNotEmpty
                         ? IconButton(
@@ -107,7 +159,8 @@ class _MyHomePageState extends State<MyHomePage> {
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 12),
                   ),
                 );
               },
@@ -122,10 +175,19 @@ class _MyHomePageState extends State<MyHomePage> {
                 final notification = state.notification;
                 if (notification == null) return;
 
+                final message = switch (notification.type) {
+                  BookNotificationType.liked =>
+                      l10n.likedMessage(notification.bookTitle ?? ''),
+                  BookNotificationType.unliked =>
+                      l10n.unlikedMessage(notification.bookTitle ?? ''),
+                  BookNotificationType.offlineCache =>
+                  l10n.offlineCacheNotice,
+                };
+
                 ScaffoldMessenger.of(context).clearSnackBars();
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text(notification.message),
+                    content: Text(message),
                     duration: const Duration(seconds: 2),
                   ),
                 );
@@ -150,7 +212,7 @@ class _MyHomePageState extends State<MyHomePage> {
                           ),
                           const SizedBox(height: 12),
                           Text(
-                            state.errorMessage ?? 'Произошла ошибка',
+                            '${l10n.errorPrefix}\n(${state.errorMessage ?? ''})',
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 16),
@@ -161,7 +223,7 @@ class _MyHomePageState extends State<MyHomePage> {
                                   .add(const BooksRefreshed());
                             },
                             icon: const Icon(Icons.refresh),
-                            label: const Text('Повторить'),
+                            label: Text(l10n.retryButton),
                           ),
                         ],
                       ),
@@ -174,12 +236,15 @@ class _MyHomePageState extends State<MyHomePage> {
                     onRefresh: () => _handleRefresh(context),
                     child: ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      children: const [
-                        SizedBox(height: 160),
+                      children: [
+                        const SizedBox(height: 160),
                         Center(
                           child: Text(
-                            'Книги по вашему запросу не найдены',
-                            style: TextStyle(fontSize: 16, color: Colors.grey),
+                            l10n.emptyBooks,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              color: Colors.grey,
+                            ),
                           ),
                         ),
                       ],
@@ -215,6 +280,8 @@ class _BookCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
     return Card(
       elevation: 4.0,
       margin: const EdgeInsets.symmetric(vertical: 8.0),
@@ -263,8 +330,9 @@ class _BookCard extends StatelessWidget {
                       ),
                       padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
                       child: Text(
-                        'Хит 🔥',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        l10n.hitBadge,
+                        style:
+                        Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: Colors.black,
                           fontWeight: FontWeight.bold,
                         ),
@@ -277,8 +345,11 @@ class _BookCard extends StatelessWidget {
             Flexible(
               fit: FlexFit.tight,
               child: Padding(
-                padding:
-                const EdgeInsets.only(left: 16.0, top: 16.0, bottom: 16.0),
+                padding: const EdgeInsets.only(
+                  left: 16.0,
+                  top: 16.0,
+                  bottom: 16.0,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

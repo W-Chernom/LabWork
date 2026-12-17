@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
 import '../models/book.dart';
 
 class BookDetailScreen extends StatelessWidget {
@@ -8,6 +9,8 @@ class BookDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
@@ -58,7 +61,7 @@ class BookDetailScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8.0),
                   Text(
-                    'Автор: ${book.author}',
+                    l10n.authorLabel(book.author),
                     style: TextStyle(
                       fontSize: 18,
                       color: Colors.grey[700],
@@ -67,16 +70,16 @@ class BookDetailScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4.0),
                   Text(
-                    'Жанр: ${book.genre}${book.year != null ? ' • ${book.year} г.' : ''}',
+                    '${l10n.genreYearLabel(book.genre)}${book.year != null ? ' • ${l10n.yearSuffix(book.year!)}' : ''}',
                     style: TextStyle(
                       fontSize: 15,
                       color: Colors.grey[600],
                     ),
                   ),
                   const Divider(height: 32.0, thickness: 1.0),
-                  const Text(
-                    'О книге:',
-                    style: TextStyle(
+                  Text(
+                    l10n.aboutBook,
+                    style: const TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                     ),

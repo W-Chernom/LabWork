@@ -1,0 +1,54 @@
+{
+  "@@locale": "en",
+  "appTitle": "Online Library",
+  "studentTitle": "Maxim Davydov PIbd-32",
+  "refreshTooltip": "Refresh page",
+  "languageTooltip": "Switch language",
+  "searchHint": "Search by title or author...",
+  "hitBadge": "Hit 🔥",
+  "emptyBooks": "No books found for your query",
+  "retryButton": "Retry",
+  "errorPrefix": "Failed to load books from server",
+  "offlineCacheNotice": "Server unavailable. Showing books from SQLite.",
+  "likedMessage": "Book «{title}» added to favorites",
+  "@likedMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "unlikedMessage": "Book «{title}» removed from favorites",
+  "@unlikedMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "authorLabel": "Author: {author}",
+  "@authorLabel": {
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "genreYearLabel": "Genre: {genre}",
+  "@genreYearLabel": {
+    "placeholders": {
+      "genre": {
+        "type": "String"
+      }
+    }
+  },
+  "yearSuffix": "{year}",
+  "@yearSuffix": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "aboutBook": "About the book:"
+}

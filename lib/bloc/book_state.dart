@@ -3,13 +3,30 @@ import '../models/book.dart';
 
 enum BookStatus { initial, loading, success, failure }
 
+enum BookNotificationType { liked, unliked, offlineCache }
+
+class BookNotification extends Equatable {
+  final int id;
+  final BookNotificationType type;
+  final String? bookTitle;
+
+  const BookNotification({
+    required this.id,
+    required this.type,
+    this.bookTitle,
+  });
+
+  @override
+  List<Object?> get props => [id, type, bookTitle];
+}
+
 class BookState extends Equatable {
   final BookStatus status;
   final List<Book> books;
   final String searchQuery;
   final String? errorMessage;
   final bool isRefreshing;
-  final ({int id, String message})? notification;
+  final BookNotification? notification;
 
   const BookState({
     this.status = BookStatus.initial,
@@ -27,7 +44,7 @@ class BookState extends Equatable {
     String? errorMessage,
     bool clearError = false,
     bool? isRefreshing,
-    ({int id, String message})? notification,
+    BookNotification? notification,
   }) {
     return BookState(
       status: status ?? this.status,

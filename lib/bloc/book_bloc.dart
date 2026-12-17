@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:rxdart/rxdart.dart';
 import '../models/book.dart';
 import '../repositories/book_repository.dart';
+import '../repositories/local_book_repository.dart';
 import 'book_event.dart';
 import 'book_state.dart';
 
@@ -11,11 +12,15 @@ EventTransformer<T> _debounce<T>(Duration duration) {
 
 class BookBloc extends Bloc<BookEvent, BookState> {
   final IBookRepository _bookRepository;
-  final Set<int> _likedBookIds = {};
+  final ILocalBookRepository _localRepository;
+  Set<int> _likedBookIds = {};
   int _notificationId = 0;
 
-  BookBloc({required IBookRepository bookRepository})
-      : _bookRepository = bookRepository,
+  BookBloc({
+    required IBookRepository bookRepository,
+    required ILocalBookRepository localRepository,
+  })  : _bookRepository = bookRepository,
+        _localRepository = localRepository,
         super(const BookState()) {
     on<BooksStarted>(_onStarted);
     on<BookSearchChanged>(
@@ -26,11 +31,17 @@ class BookBloc extends Bloc<BookEvent, BookState> {
     on<BookLikeToggled>(_onLikeToggled);
   }
 
-  Future<List<Book>> _fetchBooksWithLikes(String query) async {
-    final fetched = await _bookRepository.getBooks(search: query);
-    return fetched
+  List<Book> _applyLikes(List<Book> books) {
+    return books
         .map((book) => book.copyWith(isLiked: _likedBookIds.contains(book.id)))
         .toList();
+  }
+
+  Future<List<Book>> _fetchFromServerOrCache(String query) async {
+    _likedBookIds = await _localRepository.getLikedBookIds();
+    final fetched = await _bookRepository.getBooks(search: query);
+    await _localRepository.cacheBooks(fetched);
+    return _applyLikes(fetched);
   }
 
   Future<void> _onStarted(BooksStarted event, Emitter<BookState> emit) async {
@@ -41,16 +52,25 @@ class BookBloc extends Bloc<BookEvent, BookState> {
     ));
 
     try {
-      final books = await _fetchBooksWithLikes('');
-      emit(state.copyWith(
-        status: BookStatus.success,
-        books: books,
-      ));
+      final books = await _fetchFromServerOrCache('');
+      emit(state.copyWith(status: BookStatus.success, books: books));
     } catch (e) {
-      emit(state.copyWith(
-        status: BookStatus.failure,
-        errorMessage: 'Не удалось загрузить книги с сервера.\n($e)',
-      ));
+      if (await _localRepository.hasCachedBooks()) {
+        final cached = await _localRepository.getCachedBooks();
+        emit(state.copyWith(
+          status: BookStatus.success,
+          books: _applyLikes(cached),
+          notification: BookNotification(
+            id: ++_notificationId,
+            type: BookNotificationType.offlineCache,
+          ),
+        ));
+      } else {
+        emit(state.copyWith(
+          status: BookStatus.failure,
+          errorMessage: e.toString(),
+        ));
+      }
     }
   }
 
@@ -70,16 +90,25 @@ class BookBloc extends Bloc<BookEvent, BookState> {
     ));
 
     try {
-      final books = await _fetchBooksWithLikes(query);
-      emit(state.copyWith(
-        status: BookStatus.success,
-        books: books,
-      ));
+      final books = await _fetchFromServerOrCache(query);
+      emit(state.copyWith(status: BookStatus.success, books: books));
     } catch (e) {
-      emit(state.copyWith(
-        status: BookStatus.failure,
-        errorMessage: 'Не удалось выполнить поиск на сервере.\n($e)',
-      ));
+      if (await _localRepository.hasCachedBooks()) {
+        final cached = await _localRepository.getCachedBooks(search: query);
+        emit(state.copyWith(
+          status: BookStatus.success,
+          books: _applyLikes(cached),
+          notification: BookNotification(
+            id: ++_notificationId,
+            type: BookNotificationType.offlineCache,
+          ),
+        ));
+      } else {
+        emit(state.copyWith(
+          status: BookStatus.failure,
+          errorMessage: e.toString(),
+        ));
+      }
     }
   }
 
@@ -94,24 +123,42 @@ class BookBloc extends Bloc<BookEvent, BookState> {
     }
 
     try {
-      final books = await _fetchBooksWithLikes(state.searchQuery);
+      final books = await _fetchFromServerOrCache(state.searchQuery);
       emit(state.copyWith(
         status: BookStatus.success,
         books: books,
         isRefreshing: false,
       ));
     } catch (e) {
-      emit(state.copyWith(
-        status: BookStatus.failure,
-        errorMessage: 'Не удалось обновить книги с сервера.\n($e)',
-        isRefreshing: false,
-      ));
+      if (await _localRepository.hasCachedBooks()) {
+        final cached = await _localRepository.getCachedBooks(
+          search: state.searchQuery,
+        );
+        emit(state.copyWith(
+          status: BookStatus.success,
+          books: _applyLikes(cached),
+          isRefreshing: false,
+          notification: BookNotification(
+            id: ++_notificationId,
+            type: BookNotificationType.offlineCache,
+          ),
+        ));
+      } else {
+        emit(state.copyWith(
+          status: BookStatus.failure,
+          errorMessage: e.toString(),
+          isRefreshing: false,
+        ));
+      }
     } finally {
       event.completer?.complete();
     }
   }
 
-  void _onLikeToggled(BookLikeToggled event, Emitter<BookState> emit) {
+  Future<void> _onLikeToggled(
+      BookLikeToggled event,
+      Emitter<BookState> emit,
+      ) async {
     String? toggledTitle;
     bool nowLiked = false;
 
@@ -131,13 +178,16 @@ class BookBloc extends Bloc<BookEvent, BookState> {
 
     if (toggledTitle == null) return;
 
+    await _localRepository.setBookLiked(event.bookId, nowLiked);
+
     emit(state.copyWith(
       books: updatedBooks,
-      notification: (
-      id: ++_notificationId,
-      message: nowLiked
-          ? 'Книга «$toggledTitle» добавлена в избранное'
-          : 'Книга «$toggledTitle» удалена из избранного',
+      notification: BookNotification(
+        id: ++_notificationId,
+        type: nowLiked
+            ? BookNotificationType.liked
+            : BookNotificationType.unliked,
+        bookTitle: toggledTitle,
       ),
     ));
   }
